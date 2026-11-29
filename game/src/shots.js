@@ -121,14 +121,36 @@ export function stageShot(world, physics, shot, seed) {
   if (shot === 'build') {
     // BUILD IN PROGRESS — sandbox, dense: truss tower + car + pyramid + barrel,
     // a steel plank being placed as a roof beam (the dashed ghost), Plank tool
-    // active in the toolbar. No steps: a frozen build moment.
+    // active in the toolbar. No steps: a frozen build moment. R3 densifies it
+    // (the R2 build shot was the weakest: too much empty sky, small parts on
+    // the ground): a domino row and a box stack on the left, a rope swing and
+    // a second car on the right, more balls in the air, so the yard is built
+    // edge to edge and top to bottom.
     world.startSandbox();
     world.setMaterial('steel');
     world.spawnCar(300, FIELD.groundY - 60);
     pyramid(world, 950, 3);
     world.spawnBarrel(1150, FIELD.groundY - 20);
+    world.spawnBarrel(1200, FIELD.groundY - 20);
     world.spawnBall(200, 140, 20);
     world.spawnBall(1120, 120, 16);
+    world.spawnBall(450, 110, 16);
+    world.spawnBall(700, 90, 20);
+    world.spawnBall(850, 160, 16);
+    // Domino row, far left, and a box stack with a ball on top beside it.
+    for (let i = 0; i < 3; i++) world.spawnBox(70 + i * 48, FIELD.groundY - 20, 34);
+    world.spawnBox(230, FIELD.groundY - 22, 44);
+    world.spawnBox(230, FIELD.groundY - 66, 44);
+    world.spawnBall(230, FIELD.groundY - 110, 16);
+    // Rope swing, top right: a pinned anchor, a rope, a ball already hanging.
+    const swingAnchor = physics.addParticle(1000, 90, 5, { pinned: true, color: '#2f3542', kind: 'anchor' });
+    void swingAnchor;
+    const swingPts = world.spawnRope(1000, 90, 1000, 280, 8);
+    const swingBall = world.spawnBall(1000, 300, 20)[0];
+    physics.addStick(swingPts[swingPts.length - 1], swingBall, { type: 'rope', breakAt: 9, color: '#c9a86a', dark: '#9a7c46', width: 3 });
+    // A second car, wood this time, parked by the pyramid.
+    world.setMaterial('wood');
+    world.spawnCar(1080, FIELD.groundY - 60);
     return { screen: 'play', banner: null, tool: 'plank', ghost: { kind: 'plank', x: 560, y: 300, x2: 760, y2: 300 } };
   }
   return { screen: 'title', banner: null };
