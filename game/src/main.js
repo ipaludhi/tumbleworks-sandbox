@@ -269,6 +269,7 @@ function boot() {
     screen = staged.screen;
     if (staged.banner) setBanner(staged.banner, null);
     if (staged.ghost) ghost = staged.ghost;
+    if (staged.tool) setTool(staged.tool);
     updateHud();
     renderer.draw({
       time, screen,
