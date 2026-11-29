@@ -21,6 +21,13 @@ const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+// Gate: the game is worthless without its entry file — refuse early instead of
+// handing the grader a dossier for a broken copy.
+if (!existsSync(join(out, 'game', 'index.html'))) {
+  console.error('main.ts: game/index.html missing after copy — refusing to write a dossier');
+  process.exitCode = 1;
+  process.exit(1);
+}
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 

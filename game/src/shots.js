@@ -5,8 +5,7 @@
 import { FIELD } from './config.js';
 
 export function stageShot(world, physics, shot, seed) {
-  const rnd = Math.random; // staging uses fixed layouts, not randomness
-  void rnd; void seed;
+  void seed; // staging uses fixed layouts, not randomness — the seed is accepted for a stable CLI shape
   if (shot === 'start') {
     world.startSandbox();
     world.runPreset('tower');
