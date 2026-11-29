@@ -215,3 +215,65 @@ nothing. New mission: add a definition to `MISSIONS` in `config.js`, a setup
 branch in `startMission`, and a win test in `update()`. New preset: a
 function plus one entry in `PRESETS` / `PRESET_FNS`. The budget, stars and
 HUD all read the mission definition, so no other file changes.
+
+## The blast preview
+
+Pressing E (or the Bomb button) detonates a bomb exactly where the cursor
+is, so the player needs to see the blast before committing to it. While
+playing, the renderer draws a translucent circle around the cursor whose
+radius is `PHYSICS.bombRadius` — the same number `explode()` uses, so the
+picture and the physics cannot drift apart. A dashed edge marks where the
+blast stops, an inner ring at half radius marks the strong zone (the push
+there is at least half strength, because the falloff is linear), and a
+`BLAST` label keeps the ring from being mistaken for the mission target.
+
+Two deliberate limits: the preview only appears once the cursor has actually
+moved (`input.mouse.moved`), because until the first `pointermove` the
+pointer sits at (0, 0) and a ring in the corner would be a confusing smudge;
+and staged screenshots pass `blastPreview: null`, so the ring can never
+leak into the entry's cover shots. It is a hint only — it never explodes
+anything, and it costs one canvas path per frame.
+
+## Failure modes we've hit
+
+A symptom → diagnosis → fix list, so the next person debugging a wobbly
+tower does not re-derive it from first principles.
+
+- **A bridge sags into a catenary and traps the ball.** A chain of planks
+  over a 310 px span hung ~90 px low, and the ball rolled into the dip and
+  stopped. Diagnosis: a plank chain has no bending stiffness. Fix: every
+  plank also lays hidden, non-colliding chord sticks between its ends, so
+  the chain resists bending while the visible planks still break.
+- **A rolling ball grinds to a halt on a flat bridge.** Speed fell from
+  240 px/s to ~2 px/s over one crossing. Diagnosis: the segment friction
+  was a per-substep multiplicative damp, and it compounded 180 times a
+  second. Fix: friction is now a rate per second (`1 − exp(−rate × dt)`),
+  and the bridge ball's launch speed went from 240 to 320.
+- **A tall box tower slides apart.** Rows above the third slid off their
+  corners and the stack collapsed into a heap. Diagnosis: boxes only touch
+  at corners, and a corner past a segment end has nothing to push against.
+  Fix: don't build towers from boxes — the Sky Tower mission is a plank
+  truss, and triangles are rigid. The box pyramid preset stays low for
+  exactly this reason.
+- **The bridge ball falls through its own planks.** The first snap fix
+  left planks disconnected at the joints. Diagnosis: a plank end must reuse
+  a nearby existing particle instead of creating a new one at the same
+  spot. Fix: `snapParticle` reuses any plank/box/anchor particle within
+  18 px of a new beam, rope or spring end, so bridges actually connect.
+- **The car splits apart on spawn.** The wheels were born intersecting
+  the chassis, and the solver threw them apart. Diagnosis: overlapping
+  particles at rest still repel through the constraints. Fix: wheels hang
+  28 px below the body on `collide: false` axle sticks, and the diagonal
+  brace sticks are `collide: false` too — their slope shoved stacked boxes
+  sideways.
+- **The catapult lever barely throws.** The closest approach was 667 px
+  from the ring — not a reliable win path. Diagnosis: a lever arm stores
+  too little energy for the distance. Fix: the mission also allows the
+  bomb path (ball at (900, 500), bomb at (830, 560) lands 58 px from the
+  ring centre, inside the 60 px win distance), and the win test uses
+  `target.r + ball.r`, not just `target.r`.
+- **A screenshot shows the title over a collapsed heap.** The first
+  `?shot=start` preset was a six-row box tower, which is exactly the
+  structure the engine cannot hold. Diagnosis: see the box tower entry
+  above. Fix: the start preset is a four-level plank truss with a small
+  box pyramid at its base — verified stable for five seconds in node.

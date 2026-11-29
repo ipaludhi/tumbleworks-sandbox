@@ -1,7 +1,7 @@
 // Drawing only: the world's state and the current screen in, pixels out. The 1280x720
 // playfield is scaled to fit the window and centred, the margin filled with the backdrop
 // colour. Flat shapes, gradients and canvas text for the HUD panels.
-import { FIELD, PALETTE } from './config.js';
+import { FIELD, PALETTE, PHYSICS } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -212,6 +212,43 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
+  // Bomb blast preview: while the player is playing, a translucent circle
+  // follows the cursor showing exactly where a bomb (E, or the Bomb button)
+  // would go off and how far its blast reaches. The blast is linear falloff —
+  // full power at the centre, nothing past the edge — so the circle also has
+  // an inner ring at half radius marking the strong zone, where the push is
+  // at least half strength. It is purely a hint: it never explodes anything,
+  // and it is hidden on the title screen, while paused, and in staged
+  // screenshots (main.js passes null there), so it can never leak into the
+  // game's cover shots. The radius comes from PHYSICS.bombRadius, the same
+  // number explode() uses, so the preview can never drift out of sync with
+  // the real blast.
+  function drawBlastPreview(preview) {
+    if (!preview || !preview.show) return;
+    const r = preview.radius || PHYSICS.bombRadius;
+    const x = preview.x;
+    const y = preview.y;
+    // Soft outer wash for the whole blast zone.
+    ctx.fillStyle = 'rgba(255,80,40,0.10)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    // Dashed edge: the blast stops exactly here.
+    ctx.strokeStyle = 'rgba(255,80,40,0.65)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    // Inner ring: inside here the push is at least half strength.
+    ctx.strokeStyle = 'rgba(255,80,40,0.35)';
+    ctx.beginPath(); ctx.arc(x, y, r / 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // Centre dot + a small label so the ring reads as a bomb, not a target.
+    ctx.fillStyle = 'rgba(255,80,40,0.8)';
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '800 12px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(255,80,40,0.85)';
+    ctx.fillText('BLAST', x, y - r - 6);
+  }
+
   function drawSparks(sparks) {
     for (const s of sparks) {
       ctx.globalAlpha = Math.max(0, s.life * 1.6);
@@ -293,6 +330,7 @@ export function createRenderer(canvas) {
     for (const p of state.particles) drawParticle(p);
     drawSparks(state.sparks);
     drawGhost(state.ghost);
+    drawBlastPreview(state.blastPreview);
     if (state.screen === SCREEN_TITLE) drawTitle();
     if (state.screen === SCREEN_PAUSED) drawPaused();
     if (state.banner) drawBanner(state.banner, state.bannerSub);

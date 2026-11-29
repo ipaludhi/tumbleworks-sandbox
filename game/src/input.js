@@ -19,7 +19,7 @@ export function createInput(target) {
   let left = false;
   let right = false;
   let actions = 0;
-  let mouse = { x: 0, y: 0, down: false, downX: 0, downY: 0 };
+  let mouse = { x: 0, y: 0, down: false, downX: 0, downY: 0, moved: false };
   let toolKey = null;
 
   function keydown(event) {
@@ -65,6 +65,10 @@ export function createInput(target) {
     const p = pos(event);
     mouse.x = p.x;
     mouse.y = p.y;
+    // The blast preview (and only it) needs to know the cursor has really
+    // been somewhere: until the first move the pointer sits at (0, 0), the
+    // top-left corner, where a preview ring would be a confusing smudge.
+    mouse.moved = true;
   }
   function pointerup() {
     mouse.down = false;

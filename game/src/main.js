@@ -6,7 +6,7 @@
 // ?seed=N fixes the preset randomness. ?shot=start|play|collapse|build (with &seed=N)
 // stages that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
-import { FIELD, STEP, MISSIONS } from './config.js';
+import { FIELD, STEP, MISSIONS, PHYSICS } from './config.js';
 import { createRandom } from './random.js';
 import { createPhysics } from './physics.js';
 import { createWorld } from './world.js';
@@ -237,11 +237,20 @@ function frame(now) {
     update(STEP);
     acc -= STEP;
   }
+  // The blast preview follows the cursor while playing, and only once the
+  // cursor has actually moved — before that it would sit at (0, 0), the
+  // top-left corner. It is built fresh every frame from the live mouse
+  // position and PHYSICS.bombRadius, so it can never go stale.
+  const blastPreview = {
+    x: input.mouse.x, y: input.mouse.y,
+    radius: PHYSICS.bombRadius,
+    show: screen === SCREEN_PLAY && input.mouse.moved,
+  };
   renderer.draw({
     time, screen,
     particles: physics.particles, sticks: physics.sticks, sparks: physics.sparks,
     chasm: physics.chasm, target: world.target, flagX: world.flagX,
-    mode: world.mode, ghost, banner, bannerSub,
+    mode: world.mode, ghost, banner, bannerSub, blastPreview,
   });
   requestAnimationFrame(frame);
 }
@@ -265,13 +274,13 @@ function boot() {
       time, screen,
       particles: physics.particles, sticks: physics.sticks, sparks: physics.sparks,
       chasm: physics.chasm, target: world.target, flagX: world.flagX,
-      mode: world.mode, ghost, banner, bannerSub,
+      mode: world.mode, ghost, banner, bannerSub, blastPreview: null,
     });
     renderer.draw({
       time, screen,
       particles: physics.particles, sticks: physics.sticks, sparks: physics.sparks,
       chasm: physics.chasm, target: world.target, flagX: world.flagX,
-      mode: world.mode, ghost, banner, bannerSub,
+      mode: world.mode, ghost, banner, bannerSub, blastPreview: null,
     });
     window.__shotReady = true;
     return;
