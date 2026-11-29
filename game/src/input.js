@@ -9,6 +9,7 @@ export const ACTION_SHAKE = 8;
 export const ACTION_SLOWMO = 16;
 export const ACTION_RESET = 32;
 export const ACTION_RUN_BALL = 64;
+export const ACTION_UNDO = 128;
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -35,7 +36,14 @@ export function createInput(target) {
     else if (event.code === 'KeyS' && !event.repeat) actions |= ACTION_SLOWMO;
     else if (event.code === 'KeyR' && !event.repeat) actions |= ACTION_RESET;
     else if (event.code === 'KeyB' && !event.repeat) actions |= ACTION_RUN_BALL;
-    else if (/^Digit[1-9]$/.test(event.code)) toolKey = event.code;
+    // Ctrl+Z (or Cmd+Z on a Mac) undoes the last placement. It is a one-shot
+    // action like the rest, and it must not reach the browser, which would undo
+    // the page's own text instead — hence the preventDefault.
+    else if (event.code === 'KeyZ' && (event.ctrlKey || event.metaKey) && !event.repeat) {
+      actions |= ACTION_UNDO;
+      event.preventDefault();
+    }
+    else if (/^Digit[0-9]$/.test(event.code)) toolKey = event.code;
     else if (event.code === 'Escape') actions |= ACTION_PAUSE;
   }
   function keyup(event) {

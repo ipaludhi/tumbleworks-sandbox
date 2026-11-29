@@ -135,6 +135,25 @@ export function createRenderer(canvas) {
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(p.x - p.r * 0.7, p.y); ctx.lineTo(p.x + p.r * 0.7, p.y); ctx.stroke();
     }
+    if (p.kind === 'barrel') {
+      // A powder keg: the red body is already the fill; two dark hoops and a
+      // fuse sticking out of the top say "this one goes bang". A lit fuse gets
+      // a spark that the world sets with p.fuseLit when the 0.14 s countdown
+      // starts, so the player sees which barrel is about to go off.
+      ctx.strokeStyle = '#7b241c';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(p.x - p.r * 0.9, p.y - p.r * 0.45); ctx.lineTo(p.x + p.r * 0.9, p.y - p.r * 0.45); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p.x - p.r * 0.9, p.y + p.r * 0.45); ctx.lineTo(p.x + p.r * 0.9, p.y + p.r * 0.45); ctx.stroke();
+      ctx.strokeStyle = '#5d4037';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y - p.r); ctx.quadraticCurveTo(p.x + 4, p.y - p.r - 8, p.x + 9, p.y - p.r - 7); ctx.stroke();
+      if (p.fuseLit) {
+        ctx.fillStyle = '#ffd94d';
+        ctx.beginPath(); ctx.arc(p.x + 9, p.y - p.r - 7, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff6b3d';
+        ctx.beginPath(); ctx.arc(p.x + 9, p.y - p.r - 7, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     if (p.pinned) {
       ctx.fillStyle = '#2f3542';
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
@@ -225,9 +244,9 @@ export function createRenderer(canvas) {
     ctx.font = '600 16px system-ui, sans-serif';
     ctx.textAlign = 'left';
     const lines = [
-      'Drag to build: planks, boxes, balls, wheels, ropes.',
-      '3 missions: Bridge the Gap · Sky Tower · Catapult Run.',
-      'Bomb (E) · Shake (Q) · Flip gravity (G) · Slow-mo (S).',
+      'Drag to build: planks, boxes, balls, wheels, ropes, barrels.',
+      '4 missions: Bridge the Gap · Sky Tower · Catapult Run · Powder Keg.',
+      'Bomb (E) · Shake (Q) · Flip gravity (G) · Slow-mo (S) · Undo (Ctrl+Z).',
       'Click PLAY or press Space to start smashing.',
     ];
     lines.forEach((l, i) => ctx.fillText('•  ' + l, 330, 312 + i * 30));

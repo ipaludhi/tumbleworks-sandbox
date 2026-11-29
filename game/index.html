@@ -34,6 +34,7 @@
       <button data-mode="bridge">Bridge</button>
       <button data-mode="tower">Tower</button>
       <button data-mode="catapult">Catapult</button>
+      <button data-mode="barrel">Powder Keg</button>
     </div>
     <div class="group"><span class="lbl">Build</span>
       <button data-tool="move" class="active">1 Move</button>
@@ -46,6 +47,7 @@
       <button data-tool="connect">8 Connect</button>
       <button data-tool="pin">9 Pin</button>
       <button data-tool="delete">Del</button>
+      <button data-tool="barrel">0 Barrel</button>
     </div>
     <div class="group"><span class="lbl">Material</span>
       <button data-material="wood" class="active">Wood</button>
@@ -58,6 +60,16 @@
       <button data-preset="bridge">Bridge</button>
       <button data-preset="pyramid">Pyramid</button>
       <button data-preset="wrecker">Wrecker</button>
+      <button data-preset="powderkeg">Powder Keg</button>
+      <button data-preset="castle">Castle</button>
+    </div>
+    <div class="group"><span class="lbl">Builds</span>
+      <button id="btn-slot-1" class="active">Slot 1</button>
+      <button id="btn-slot-2">Slot 2</button>
+      <button id="btn-slot-3">Slot 3</button>
+      <button id="btn-save">Save</button>
+      <button id="btn-load">Load</button>
+      <button id="btn-undo">Undo <kbd>Ctrl Z</kbd></button>
     </div>
     <div class="group">
       <button id="btn-car">+ Car</button>
@@ -82,8 +94,10 @@
     <span id="hud-broken">Broken 0</span>
     <span id="hud-score">Score 0</span>
     <span id="hud-stars"></span>
+    <span id="hud-undo"></span>
     <span id="hud-budget">Sandbox — unlimited</span>
     <span>Drive: <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd></span>
+    <span>Undo: <kbd>Ctrl</kbd>+<kbd>Z</kbd></span>
   </footer>
 </div>
 <p id="status" role="status" aria-live="polite"></p>

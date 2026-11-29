@@ -10,7 +10,7 @@ import { FIELD, STEP, MISSIONS } from './config.js';
 import { createRandom } from './random.js';
 import { createPhysics } from './physics.js';
 import { createWorld } from './world.js';
-import { ACTION_PAUSE, ACTION_GRAVITY, ACTION_BOMB, ACTION_SHAKE, ACTION_SLOWMO, ACTION_RESET, ACTION_RUN_BALL, createInput } from './input.js';
+import { ACTION_PAUSE, ACTION_GRAVITY, ACTION_BOMB, ACTION_SHAKE, ACTION_SLOWMO, ACTION_RESET, ACTION_RUN_BALL, ACTION_UNDO, createInput } from './input.js';
 import { createRenderer, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSED } from './render.js';
 import { stageShot } from './shots.js';
 
@@ -48,7 +48,7 @@ function setTool(t) {
   tool = t;
   connectFirst = null;
   document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
-  const label = { move: 'Move — drag parts around', ball: 'Ball — click to drop a bouncy ball', box: 'Box — click to drop a box', plank: 'Plank — drag from one end to the other', wheel: 'Wheel — click to drop a wheel', rope: 'Rope — drag to hang a rope', spring: 'Spring — drag to stretch a spring', connect: 'Connect — click two parts to beam them together', pin: 'Pin — click a part to pin / unpin it', delete: 'Delete — click a part to remove it' }[t];
+  const label = { move: 'Move — drag parts around', ball: 'Ball — click to drop a bouncy ball', box: 'Box — click to drop a box', plank: 'Plank — drag from one end to the other', wheel: 'Wheel — click to drop a wheel', rope: 'Rope — drag to hang a rope', spring: 'Spring — drag to stretch a spring', connect: 'Connect — click two parts to beam them together', pin: 'Pin — click a part to pin / unpin it', delete: 'Delete — click a part to remove it', barrel: 'Barrel — click to drop a powder barrel (key 0); it pops on a hard knock' }[t];
   if (label) setStatus(label);
 }
 
@@ -77,6 +77,7 @@ function updateHud() {
   set('hud-stars', world.stars ? `★ ${world.stars}` : '');
   const m = world.mission;
   set('hud-budget', m ? `Budget ${Math.max(0, m.budget - world.placed)} left` : 'Sandbox — unlimited');
+  set('hud-undo', world.undoDepth ? `Undo ${world.undoDepth}` : '');
   set('hud-mode', world.mode === 'sandbox' ? 'Sandbox' : (m ? m.name : world.mode));
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === world.mode));
   document.querySelectorAll('[data-material]').forEach((b) => b.classList.toggle('active', b.dataset.material === world.getMaterial()));
@@ -112,6 +113,23 @@ function bindButtons() {
   act('btn-runball', () => world.runBall());
   act('btn-play', () => { screen = SCREEN_PLAY; setBanner(null); });
   act('btn-car', () => { world.spawnCar(300, FIELD.groundY - 60); screen = SCREEN_PLAY; updateHud(); });
+  // Saved builds: three slots in localStorage, picked by the Slot buttons.
+  // Save and Load say what happened in the status bar; an empty slot is a
+  // message, not an error. Undo takes back the last placement, if there is one.
+  let saveSlot = 1;
+  const slotBtns = ['btn-slot-1', 'btn-slot-2', 'btn-slot-3'];
+  const markSlot = () => slotBtns.forEach((id, i) => { const el = $(id); if (el) el.classList.toggle('active', i + 1 === saveSlot); });
+  slotBtns.forEach((id, i) => act(id, () => { saveSlot = i + 1; markSlot(); setStatus(`Save slot ${saveSlot} selected.`); }));
+  act('btn-save', () => { setStatus(world.saveBuild(saveSlot) ? `Build saved to slot ${saveSlot}.` : 'Save failed — this browser blocks local storage.'); });
+  act('btn-load', () => {
+    if (world.loadBuild(saveSlot)) { screen = SCREEN_PLAY; setBanner(null); updateHud(); setStatus(`Build from slot ${saveSlot} loaded.`); }
+    else setStatus(`Slot ${saveSlot} is empty.`);
+  });
+  act('btn-undo', () => {
+    if (world.undoPlacement()) { updateHud(); setStatus('Undid the last placement.'); }
+    else setStatus('Nothing to undo.');
+  });
+  markSlot();
 }
 
 function togglePause() {
@@ -126,6 +144,7 @@ function applyToolDown(x, y) {
   } else if (tool === 'ball') { world.spawnBall(x, y, 16 + Math.floor(Math.random() * 10)); updateHud(); }
   else if (tool === 'box') { world.spawnBox(x, y, 40 + Math.floor(Math.random() * 12)); updateHud(); }
   else if (tool === 'wheel') { world.spawnWheel(x, y, 20); updateHud(); }
+  else if (tool === 'barrel') { world.spawnBarrel(x, y); updateHud(); }
   else if (tool === 'plank' || tool === 'rope' || tool === 'spring') { dragStart = { x, y }; }
   else if (tool === 'connect') {
     const p = world.nearestParticle(x, y, 30);
@@ -160,8 +179,9 @@ function update(dt) {
   const actions = input.takeActions();
   const toolKey = input.takeToolKey();
   if (toolKey) {
-    const tools = ['move', 'ball', 'box', 'plank', 'wheel', 'rope', 'connect', 'pin', 'delete'];
-    const idx = Number(toolKey.slice(5)) - 1;
+    // Keys 1-9 pick the first nine tools; 0 picks the tenth, the barrel.
+    const tools = ['move', 'ball', 'box', 'plank', 'wheel', 'rope', 'connect', 'pin', 'delete', 'barrel'];
+    const idx = toolKey === 'Digit0' ? 9 : Number(toolKey.slice(5)) - 1;
     if (tools[idx]) setTool(tools[idx]);
   }
   if (actions & ACTION_PAUSE) {
@@ -175,6 +195,7 @@ function update(dt) {
     if (actions & ACTION_SLOWMO) { slowmo = !slowmo; physics.setTimeScale(slowmo ? 0.25 : 1); }
     if (actions & ACTION_RESET) { world.reset(); setBanner(null); }
     if (actions & ACTION_RUN_BALL) world.runBall();
+    if (actions & ACTION_UNDO) { if (world.undoPlacement()) { updateHud(); setStatus('Undid the last placement.'); } }
 
     const m = input.mouse;
     // Rising edge = press, falling edge = release. One press fires a click tool once.
@@ -229,7 +250,7 @@ function boot() {
   bindButtons();
   setTool('move');
   world.startSandbox();
-  if (modeParam === 'bridge' || modeParam === 'tower' || modeParam === 'catapult') {
+  if (modeParam === 'bridge' || modeParam === 'tower' || modeParam === 'catapult' || modeParam === 'barrel') {
     world.startMission(modeParam);
     screen = SCREEN_PLAY;
   }

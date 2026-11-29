@@ -1,9 +1,54 @@
 // TUMBLEWORKS physics: a small Verlet point-and-stick engine, written for this game.
-// Particles carry position + previous position (velocity is implicit); sticks hold two
-// particles at a rest length and snap when strained past their material limit. Boxes are
-// four particles with edge + diagonal sticks, planks are two particles with one thick
-// stick, ropes are chains of tension-only sticks, wheels are single fat particles with
-// an axle stick to a chassis. No library: every rule here is ours.
+//
+// DESIGN — why Verlet, in one paragraph:
+//   A particle keeps its current position and its previous one; velocity is never
+//   stored, it is implied by (position - previous). Each fixed step moves every
+//   particle by that implied velocity plus gravity, then the solver pulls every stick
+//   back toward its rest length, then collisions push things out of walls, the
+//   ground, each other and the sticks. Because velocity lives in the positions, a
+//   grabbed part can be dragged by simply rewriting its position (main.js does
+//   exactly that) and a blast can shove a part by rewriting its previous position —
+//   no velocity bookkeeping to keep in sync, and no separate "impulse" concept.
+//
+// PIPELINE — what one step() call does, in order:
+//   1. Integrate: 3 substeps (h = dt/3) so a fast ball cannot tunnel through a thin
+//      plank in a single frame. Air drag (0.999) and wind act on the implied velocity.
+//   2. Solve constraints: SOLVER_PASSES (16) relaxation passes over every stick.
+//      A stick pulls its two ends toward its rest length, split by freedom (a pinned
+//      end does not move). Ropes only pull, never push; springs correct softly
+//      (stiffness 0.12). After the passes, any stick strained past its material
+//      breakAt snaps with a dust burst and is removed.
+//   3. Collide: walls and ceiling clamp with a bounce, the ground settles slow
+//      impacts (rest threshold |vy| < 1.2) and eats horizontal speed (ground friction),
+//      pairs of particles push apart (previous positions shifted by the same delta, or
+//      the pair gains phantom velocity), and particles rest ON stick segments — a ball
+//      sits on a plank's middle, not just on its end points, and the load splits
+//      0.66 to the particle / 0.34 to the stick ends so a stack's weight passes down
+//      instead of fighting the solver.
+//   4. Housekeeping: sparks age and fall, anything that fell into the chasm and out
+//      of the world (y > height + 200) is removed.
+//
+// FRICTION — the one subtlety worth a comment of its own:
+//   Segment friction is damped per SECOND of contact (rate 0.3/s for balls, 2.0/s
+//   for everything else, damp = 1 - exp(-rate * h)). A per-substep fraction would
+//   compound 180 times a second and eat a rolling ball's speed in 0.1 s — that bug
+//   shipped once, and the bridge mission was unwinnable until the rate went
+//   time-based. Balls keep almost all of their roll; boxes stop sliding.
+//
+// BARRELS — the engine itself stays dumb about them on purpose:
+//   A barrel is one fat particle with kind 'barrel'. The engine only does two things
+//   for it: explode() tells the world's registered barrel handler about every barrel
+//   inside the blast radius (chain reactions are the world's job, not the engine's),
+//   and step() never special-cases it. Impact detection lives in world.update,
+//   which has the frame dt and can tell a fall from a rest. That split keeps this
+//   file to one idea — move points, keep sticks honest — and the game rules in
+//   world.js, where they belong.
+//
+// DETERMINISM — what is and is not reproducible:
+//   The solver itself is deterministic given the same inputs (no Math.random in the
+//   constraint or collision passes). Randomness lives only in cosmetics: spark
+//   bursts and the blast's stick jolt. The dossier (main.ts) only copies files, so
+//   a run's output is byte-identical; the gameplay is not, and does not need to be.
 import { FIELD, PHYSICS, SOLVER_PASSES, STEP } from './config.js';
 
 export function createPhysics() {
@@ -15,6 +60,15 @@ export function createPhysics() {
   let timeScale = 1;
   let brokenCount = 0;
   let chasm = null; // {x0, x1} | null — ground missing there (bridge mission)
+  let barrelHandler = null; // (particle) => void — the world registers this; see below
+
+  // The engine never decides what a barrel MEANS. A barrel is one fat particle;
+  // whether it blows up, and what a chain reaction does, is a game rule, so the
+  // world owns it. The engine's only barrel job is to report: explode() calls the
+  // registered handler for every barrel inside the blast radius, and the world
+  // lights the fuse from there. Registering no handler means bombs never set
+  // barrels off — a safe default for any caller that does not want them.
+  function setBarrelHandler(fn) { barrelHandler = typeof fn === 'function' ? fn : null; }
 
   function addParticle(x, y, r, opts = {}) {
     const p = {
@@ -218,6 +272,23 @@ export function createPhysics() {
     }
   }
 
+  // One fixed step of the world, in three substeps of dt/3. The substeps are the
+  // anti-tunnelling trick: a ball at 600 px/s moves 10 px per 1/60 s step, and a
+  // plank is 10 px wide, so a single step could jump clean through it; at 3
+  // substeps the same ball moves ~3.3 px per substep and the segment collision
+  // always catches it. After the substeps, sparks age and anything that fell out
+  // of the world (below height + 200, e.g. down the chasm) is removed.
+  //
+  // Units to keep straight while reading this file:
+  //   - positions are px, the step is seconds, and a particle's implied velocity
+  //     is (position - previous) per substep, NOT per second. To get px/s,
+  //     multiply by 1/h = 180 at 60 fps (3 substeps). That is why the blast code
+  //     multiplies its kick by STEP*STEP*60: it writes a previous-position shift
+  //     that reads back as the intended velocity.
+  //   - gravity enters as g*h*h per substep (Verlet: position += velocity +
+  //     acceleration * h^2), and wind as a small extra x-shift the same way.
+  //   - timeScale stretches h, so slow-mo is the same simulation running slower,
+  //     never a different one.
   function step(dt) {
     const g = PHYSICS.gravity * gravitySign;
     const sub = 3;
@@ -251,7 +322,14 @@ export function createPhysics() {
     }
   }
 
-  function explode(x, y) {
+  // A blast with explicit reach. explode() is the player's bomb (bombRadius and
+  // bombPower); a detonating barrel calls this with its own bigger, harder numbers
+  // and a shorter chain radius, so a chain hops barrel to barrel instead of the
+  // whole field going up at once. The shove reaches the full blast radius; the
+  // barrel handler is told about barrels inside the chain radius only. Collect
+  // first, report after: the handler removes particles, and mutating the list
+  // mid-loop would skip the next one.
+  function explodeAt(x, y, radius, power, chainRadius) {
     burst(x, y, '#ff9a3d', 26);
     burst(x, y, '#5b6470', 14);
     for (const p of particles) {
@@ -259,20 +337,39 @@ export function createPhysics() {
       const dx = p.x - x;
       const dy = p.y - y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d > PHYSICS.bombRadius) continue;
-      const f = (1 - d / PHYSICS.bombRadius) * PHYSICS.bombPower;
+      if (d > radius) continue;
+      const f = (1 - d / radius) * power;
       p.px -= (dx / d) * f * STEP * STEP * 60;
       p.py -= (dy / d) * f * STEP * STEP * 60;
+    }
+    // Barrels caught in the blast do not just get shoved — they go off. The blast
+    // still shoves them first (the loop above), so a barrel on the edge of the
+    // radius flies before it pops, which reads as a proper chain reaction instead
+    // of everything vanishing at once. The handler decides the fuse; the engine
+    // only reports who was hit.
+    if (barrelHandler) {
+      const reach = chainRadius ?? radius;
+      const hit = [];
+      for (const p of particles) {
+        if (p.kind === 'barrel' && !p.pinned && Math.hypot(p.x - x, p.y - y) <= reach) hit.push(p);
+      }
+      for (const p of hit) barrelHandler(p);
     }
     // The blast also jolts nearby sticks so the next solve strains them past breaking.
     for (const s of sticks) {
       const mx = (s.a.x + s.b.x) / 2;
       const my = (s.a.y + s.b.y) / 2;
-      if (Math.hypot(mx - x, my - y) < PHYSICS.bombRadius * 0.6) {
+      if (Math.hypot(mx - x, my - y) < radius * 0.6) {
         s.a.x += (Math.random() - 0.5) * 6;
         s.b.x += (Math.random() - 0.5) * 6;
       }
     }
+  }
+
+  // The player's bomb: the same blast, at the bomb's numbers, chaining at the
+  // bomb's own radius — a bomb always sets off every barrel it touches.
+  function explode(x, y) {
+    explodeAt(x, y, PHYSICS.bombRadius, PHYSICS.bombPower);
   }
 
   function shake() {
@@ -296,7 +393,7 @@ export function createPhysics() {
   return {
     particles, sticks, sparks,
     addParticle, addStick, removeParticle, burst,
-    step, explode, shake, clear,
+    step, explode, explodeAt, shake, clear,
     get brokenCount() { return brokenCount; },
     get gravitySign() { return gravitySign; },
     setGravitySign(v) { gravitySign = v; },
@@ -306,5 +403,6 @@ export function createPhysics() {
     setTimeScale(v) { timeScale = v; },
     setChasm(c) { chasm = c; },
     get chasm() { return chasm; },
+    setBarrelHandler,
   };
 }

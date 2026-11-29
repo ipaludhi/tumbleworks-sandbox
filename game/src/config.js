@@ -23,6 +23,13 @@ export const PHYSICS = {
   bombRadius: 190,
   bombPower: 1500,
   shakePower: 420,
+  // Powder barrels: a blast throws parts about as hard as a bomb, a little further,
+  // and a barrel only pops when it is properly knocked — a gentle nudge just rolls it.
+  barrelBlastRadius: 220,
+  barrelBlastPower: 1700,
+  barrelImpactSpeed: 620,
+  barrelFuse: 0.14,
+  barrelChainRadius: 160,
 };
 
 export const MATERIALS = {
@@ -30,6 +37,7 @@ export const MATERIALS = {
   steel: { name: 'Steel', color: '#8b98a8', dark: '#5d6878', light: '#c3cedb', breakAt: 0.62, label: 'Steel — heavy, holds twice the strain' },
   rope: { name: 'Rope', color: '#c9a86a', dark: '#9a7c46', light: '#e8cf96', breakAt: 0.5, label: 'Rope — pulls only, never pushes' },
   rubber: { name: 'Rubber', color: '#e05252', dark: '#a83232', light: '#ff7a6e', breakAt: 9, label: 'Rubber ball — extra bouncy' },
+  barrel: { name: 'Barrel', color: '#c0392b', dark: '#7b241c', light: '#e74c3c', breakAt: 9, label: 'Powder barrel — blows up on a hard knock' },
 };
 
 export const PALETTE = {
@@ -75,7 +83,14 @@ export const MISSIONS = [
     budget: 16,
     hint: 'A plank on a pivot + a heavy box dropped on one end throws the ball far. Or just bomb it.',
   },
+  {
+    id: 'barrel',
+    name: 'Powder Keg',
+    brief: 'Chain-react the powder barrels and ride the blast — get a ball into the green ring.',
+    budget: 12,
+    hint: 'Barrels pop on a hard knock or a bomb. Place them under the ball, then drop a box on the fuse line — or bomb one and let the chain do the work.',
+  },
 ];
 
-export const PRESETS = ['tower', 'dominoes', 'car', 'bridge', 'pyramid', 'wrecker'];
+export const PRESETS = ['tower', 'dominoes', 'car', 'bridge', 'pyramid', 'wrecker', 'powderkeg', 'castle'];
 export const BEST_KEY = 'tumbleworks-best';
